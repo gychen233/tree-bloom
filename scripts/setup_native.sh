@@ -27,7 +27,8 @@ build=$state/build
 
 checkout_author "$clbf" https://github.com/atsukisato/CascadedLBF.git 5927949a3df1789a6dead4adc6e33a844f1b94c9
 checkout_author third_party/FastPLBF https://github.com/atsukisato/FastPLBF.git 9491e7e990adee43753856aca135db4045e6eb7a
-git -C "$clbf" submodule update --init --recursive -- thirdparty/xgboost
+git -C "$clbf" submodule update --init --depth 1 -- thirdparty/xgboost
+git -C "$xgboost" submodule update --init --depth 1 -- dmlc-core
 
 cmake -S "$xgboost" -B "$build/xgboost" -DCMAKE_BUILD_TYPE=Release \
     -DKEEP_BUILD_ARTIFACTS_IN_BINARY_DIR=ON -DUSE_CUDA=OFF
