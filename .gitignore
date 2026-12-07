@@ -1,0 +1,13 @@
+/.venv/
+/.local-author-dependencies/
+/.local-clbf/
+/third_party/
+__pycache__/
+*.py[cod]
+*.nb[ci]
+/datasets/*
+!/datasets/README.md
+!/datasets/prepare.py
+/benchmark_results/rerun-*/
+.native-work-*/
+~$*.pptx
