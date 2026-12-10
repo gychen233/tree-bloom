@@ -107,9 +107,13 @@ class LearnedBloomFilter:
         score: Callable[[Sequence[str]], Iterable[float]],
         threshold: float,
         backup_bytes: int,
+        *,
+        member_scores: Iterable[float] | None = None,
     ) -> "LearnedBloomFilter":
+        if member_scores is None:
+            member_scores = score(members)
         missed_members = [
-            key for key, value in zip(members, score(members), strict=True) if value < threshold
+            key for key, value in zip(members, member_scores, strict=True) if value < threshold
         ]
         backup = BloomFilter(backup_bytes, len(missed_members))
         for key in missed_members:

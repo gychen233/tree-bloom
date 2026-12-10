@@ -11,9 +11,6 @@
 #if METHOD == 1
 #include "bloom/bloom.h"
 using NativeFilter = Bloom;
-#elif METHOD == 2
-#include "sandwichedlbf/sandwichedlbf.h"
-using NativeFilter = SandwichedLBF;
 #elif METHOD == 3
 #include "clbf/clbf.h"
 using NativeFilter = CLBF;

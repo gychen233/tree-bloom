@@ -63,6 +63,14 @@ def read_and_check(folder=FOLDER):
     for dataset in DATASETS:
         fingerprints = {tuple(rows[dataset, method][field] for field in WORKLOAD) for method in METHODS}
         check(len(fingerprints) == 1, f"Workload mismatch in {dataset}")
+        learned, sandwich = rows[dataset, "Learned"], rows[dataset, "Sandwich"]
+        for field in ("score_model_sha256", "scorer_bytes", "used_bytes", "query_mode"):
+            check(learned[field] == sandwich[field], f"Learned/Sandwich disagree in {dataset}: {field}")
+        check(learned["front_bytes"] == 0 < sandwich["front_bytes"], f"Invalid front Bloom in {dataset}")
+        for row in (learned, sandwich):
+            size = sum(row[field] for field in ("scorer_bytes", "metadata_bytes", "front_bytes", "backup_bytes"))
+            check(size == row["used_bytes"] == row["budget_bytes"] and row["backup_bytes"] > 0,
+                  f"Invalid learned filter layout in {dataset}: {row['method']}")
         old, fast = rows[dataset, "PLBF"], rows[dataset, "FastPLBF"]
         for field in ("score_model_sha256", "thresholds", "region_error_rates", "used_bytes", "fp", "fn"):
             check(old[field] == fast[field], f"PLBF/FastPLBF disagree in {dataset}: {field}")
@@ -106,13 +114,13 @@ def write_report(rows, folder=FOLDER):
         "",
         "## 测量口径",
         "",
-        "- 每轮逐键查询同一批 960 个预提取特征的键，含 10% 成员。预热后取 9 轮中位数。计入在线散列、模型打分和探测。普通 Bloom、Sandwich 和 CLBF 通过 Ubuntu WSL 的 C++ 运行，其余为 Windows Python。",
+        "- 每轮逐键查询同一批 960 个预提取特征的键，含 10% 成员。预热后取 9 轮中位数。计入在线散列、模型打分和探测。普通 Bloom 和 CLBF 通过 Ubuntu WSL 的 C++ 运行，其余为 Windows Python。",
         "- 预处理统一计入拟合、预算内的参数计算及位图构建，数据读取与最终测试单独处理。普通 Bloom 和 CLBF 仍通过原生目标误报率接口试配容量，耗时计入预处理。",
-        "- 二层固定 16 个 MLP 隐层单元和 0.5 阈值。Tree-Bloom 在训练组完成树与节点空间搜索。PLBF 和 FastPLBF 共用一份固定 10 轮的紧凑 LightGBM 打分器，并调用作者仓库的 PLBF_M 与 FastPLBF_M（50 段、5 区）。",
-        "- Sandwich 从总空间扣除模型与元数据，基于 80% 训练组的分数估算误报，按原生 64 位字粒度给前置和补漏 Bloom 分配空间，再各构建一次。Ada-BF URL 沿用 50 轮 XGBoost，使打分器可以放进预算，其余三组沿用 100 轮。",
+        "- 二层和 Sandwich 共用同一份 16 单元 MLP、相同的 80% 训练分数、阈值候选和 Bloom 实现。两者分别按预计总误报率选阈值。Sandwich 从总预算直接分配前置与补漏 Bloom，各构建一次。两种方法交替计时，预处理都计入共享训练时间。",
+        "- Tree-Bloom 在训练组完成树与节点空间搜索。PLBF 和 FastPLBF 共用一份固定 10 轮的紧凑 LightGBM 打分器，并调用作者仓库的 PLBF_M 与 FastPLBF_M（50 段、5 区）。",
         "- C++ 记录作者模型文件大小，Python 记录逻辑打包大小，两者均计入决策模型、位图和元数据。",
         "",
-        "[C++ 三法原始记录](native-results.jsonl) · [二层和单树原始记录](tree-learned-results.jsonl) · [PLBF 系列原始记录](plbf-results.jsonl)",
+        "[C++ 原始记录](native-results.jsonl) · [二层、Sandwich 和单树原始记录](tree-learned-results.jsonl) · [PLBF 系列原始记录](plbf-results.jsonl)",
         "",
     ]
     (folder / "report.md").write_text("\n".join(lines), encoding="utf-8")

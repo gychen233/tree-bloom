@@ -45,18 +45,17 @@ compile() {
     g++ "${flags[@]}" "$@" -L"$build/bin" '-Wl,-rpath,$ORIGIN' -lxgboost -o "$build/bin/$name"
 }
 
-for name in train_xgboost construct_bloom test_bloom construct_clbf test_clbf test_sandwichedlbf; do
+programs=(train_xgboost construct_bloom test_bloom construct_clbf test_clbf)
+for name in "${programs[@]}"; do
     case "$name" in
         *_xgboost) source_dir=xgboost ;;
         *_bloom) source_dir=bloom ;;
         *_clbf) source_dir=clbf ;;
-        *_sandwichedlbf) source_dir=sandwichedlbf ;;
     esac
     compile "$name" "$clbf/experiment/$source_dir/$name.cpp"
 done
-compile construct_sandwich_fixed "$benchmark/construct_sandwich_fixed.cpp"
 compile bloom_single_80_20 -DMETHOD=1 "$benchmark/native_single.cpp"
-compile sandwichedlbf_single_80_20 -DMETHOD=2 "$benchmark/native_single.cpp"
 compile clbf_single_80_20 -DMETHOD=3 "$benchmark/native_single.cpp"
-install -m 755 "$build/bin/"* "$state/bin/"
+programs+=(bloom_single_80_20 clbf_single_80_20 libxgboost.so)
+install -m 755 "${programs[@]/#/$build/bin/}" "$state/bin/"
 printf 'Native programs ready in %s/bin\n' "$state"

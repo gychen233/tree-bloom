@@ -1,4 +1,4 @@
-"""Measure native Bloom, Sandwich, and CLBF at 10 bits per key."""
+"""Measure native Bloom and CLBF at 10 bits per key."""
 
 import argparse
 from dataclasses import dataclass
@@ -22,13 +22,11 @@ from workload_metadata import workload_metadata
 
 
 DATASETS = ("fast-plbf", "ada-bf", "random-uint64", "ember2017")
-VARIANTS = {"Bloom": "bloom", "Sandwich": "sandwichedlbf", "CLBF": "clbf"}
+VARIANTS = {"Bloom": "bloom", "CLBF": "clbf"}
 SEED = 9419
 BITS = 10
 BOOSTING_ROUNDS = (100, 50, 25)
-SANDWICH_ROUNDS = {"ada-bf": 50}
 LAYOUT_RULE = "closest feasible native serialization from an FPR bracket and geometric bisection"
-DIRECT_RULE = "allocate native Bloom words from the fixed total budget"
 TIMING = "single-mixed"
 
 
@@ -38,7 +36,7 @@ def emit(**row):
 
 @dataclass(frozen=True)
 class Candidate:
-    target: float | None
+    target: float
     directory: Path
     used: int
     seconds: float
@@ -123,22 +121,6 @@ def fit_budget(native, work, variant, inputs, cap, name, *, rounds=None):
     return selected, attempts
 
 
-def construct_sandwich(native, work, trained, rounds, training, members, cap):
-    directory = work / "sandwichedlbf-fixed"
-    directory.mkdir()
-    destination = directory / "sandwichedlbf_model.bin"
-    start = perf_counter()
-    output = native.invoke("construct_sandwich_fixed", work, trained / "xgboost_model.bin", rounds,
-                           training.features, members.key, cap, SEED, destination, lock=True)
-    elapsed = perf_counter() - start
-    allocation = json.loads(output.strip().splitlines()[-1])
-    used = destination.stat().st_size
-    sizes = ("scorer_bytes", "metadata_bytes", "front_bytes", "backup_bytes")
-    if used != allocation.pop("used_bytes") or used != sum(allocation[key] for key in sizes) or not 0 <= cap - used < 8:
-        raise RuntimeError("Fixed-budget Sandwich did not consume its native bitmap capacity")
-    return Candidate(None, directory, used, elapsed), allocation
-
-
 def run_dataset(native, name, output, methods, previous_rows):
     dataset = BUILTIN_DATASETS[name]
     started = perf_counter()
@@ -185,14 +167,11 @@ def run_dataset(native, name, output, methods, previous_rows):
             if previous.get("status") == "ok":
                 continue
             variant = VARIANTS[method]
-            direct = method == "Sandwich"
-            config = dict(capacity_rule=DIRECT_RULE if direct else LAYOUT_RULE, data_prepare_seconds=data_prepare)
+            config = dict(capacity_rule=LAYOUT_RULE, data_prepare_seconds=data_prepare)
             attempts = []
             training_total = build_total = 0.0
             selected = selected_rounds = None
             round_options = (None,) if method == "Bloom" else BOOSTING_ROUNDS
-            if direct:
-                round_options = (SANDWICH_ROUNDS.get(name, BOOSTING_ROUNDS[0]),)
             if (method == "CLBF" and previous.get("status") == "infeasible-sweep"
                     and previous.get("scorer") == "XGBoost depth 4, 100 rounds, eta 0.3"
                     and previous["test_sha256"] == metadata["test_sha256"]
@@ -221,17 +200,7 @@ def run_dataset(native, name, output, methods, previous_rows):
                     inputs += ("-l", 1.0, "-u", 0.0)
                     config.update(lambda_weight=1.0, mu_weight=0.0)
                 start = perf_counter()
-                if direct:
-                    try:
-                        picked, allocation = construct_sandwich(native, work, model, rounds, train, member_files, cap)
-                    except (OSError, RuntimeError, ValueError) as exc:
-                        error = exc
-                        build_total += perf_counter() - start
-                        break
-                    config.update(construction_attempts=1, **allocation)
-                    tries = ()
-                else:
-                    picked, tries = fit_budget(native, work, variant, inputs, cap, name, rounds=rounds)
+                picked, tries = fit_budget(native, work, variant, inputs, cap, name, rounds=rounds)
                 build_total += perf_counter() - start
                 attempts.extend(dict(attempt, xgboost_rounds=rounds) for attempt in tries)
                 if picked is not None:
@@ -249,13 +218,11 @@ def run_dataset(native, name, output, methods, previous_rows):
                        capacity_search_seconds=build_total, construction_seconds=0.0,
                        prep_seconds=training_total + build_total, capacity_attempts=attempts, **config)
                 continue
-            if selected.target is not None:
-                config["target_fpr"] = selected.target
-            config.update(used_bytes=selected.used,
+            config.update(target_fpr=selected.target, used_bytes=selected.used,
                           xgboost_rounds=selected_rounds,
                           capacity_gap_bytes=cap-selected.used,
-                          prep_seconds=training_total + (selected.seconds if direct else build_total),
-                          capacity_search_seconds=0.0 if direct else build_total-selected.seconds,
+                          prep_seconds=training_total + build_total,
+                          capacity_search_seconds=build_total-selected.seconds,
                           construction_seconds=selected.seconds,
                           train_seconds=training_total, capacity_attempts=attempts)
             try:
