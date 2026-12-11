@@ -27,6 +27,6 @@ wsl -d Ubuntu --exec bash scripts/setup_native.sh
 
 实验使用四组数据，非成员按 80/20 划分，全部成员入库，总空间上限为 10 bit/key。二层 Learned Bloom 和 Sandwich 共用同一个 MLP，分别在相同训练分数上选择阈值。Sandwich 从总预算直接分配前置和补漏 Bloom 的空间，各构建一次。
 
-[演示文稿](pre.pptx) · [原始实验报告](benchmark_results/seven-10b-80-20-9419/report.md) · [数据来源和校验值](datasets/README.md)
+[演示文稿 PPTX](learned_bloom_filter.pptx) · [演示文稿 PDF](learned_bloom_filter.pdf) · [原始实验报告](benchmark_results/seven-10b-80-20-9419/report.md) · [数据来源和校验值](datasets/README.md)
 
 [假阳性率](benchmark_results/seven-10b-80-20-9419/charts/six-false-positive-rate.png) · [单键查询时间](benchmark_results/seven-10b-80-20-9419/charts/six-query-time.png) · [预处理时间](benchmark_results/seven-10b-80-20-9419/charts/six-preprocessing.png)
